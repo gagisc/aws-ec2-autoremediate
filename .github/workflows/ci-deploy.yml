@@ -1,0 +1,106 @@
+###############################################################################
+# CI — Deploy (triggered manually or on merge to main)
+# Requires AWS credentials stored as GitHub Actions secrets:
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, TF_VAR_environment,
+#   TF_VAR_servicenow_secret_id, TF_VAR_log_group_name
+#
+# NO SECRETS are hard-coded in this file. All sensitive values come from
+# GitHub Actions Secrets (Settings → Secrets → Actions).
+###############################################################################
+
+name: CI Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment (dev / staging / prod)"
+        required: true
+        default: "dev"
+        type: choice
+        options: [dev, staging, prod]
+      dry_run:
+        description: "Terraform plan only (no apply)"
+        required: false
+        default: "true"
+        type: boolean
+
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write   # Required for OIDC-based AWS auth (recommended)
+
+jobs:
+  build-and-deploy:
+    name: Build Lambda & Deploy (${{ github.event.inputs.environment || 'dev' }})
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment || 'dev' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # -----------------------------------------------------------------------
+      # Authenticate to AWS (OIDC — no long-lived keys required)
+      # Configure your AWS account trust policy to allow this repo's OIDC.
+      # Alternatively, use AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY secrets.
+      # -----------------------------------------------------------------------
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          # OIDC (recommended):
+          role-to-assume: ${{ secrets.AWS_IAM_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+          # Fallback to key-based auth — uncomment if not using OIDC:
+          # aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          # aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # -----------------------------------------------------------------------
+      # Build Lambda ZIP artifact
+      # -----------------------------------------------------------------------
+      - name: Build Lambda ZIP
+        run: bash tools/build_lambda.sh
+
+      - name: Upload Lambda artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: remediate_ec2
+          path: infra/lambda/build/remediate_ec2.zip
+          retention-days: 30
+
+      # -----------------------------------------------------------------------
+      # Terraform plan / apply
+      # -----------------------------------------------------------------------
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.5"
+
+      - name: Terraform Init
+        working-directory: infra
+        run: terraform init
+        env:
+          TF_VAR_environment: ${{ github.event.inputs.environment || 'dev' }}
+
+      - name: Terraform Plan
+        working-directory: infra
+        run: |
+          terraform plan \
+            -var="environment=${{ github.event.inputs.environment || 'dev' }}" \
+            -var="servicenow_secret_id=${{ secrets.TF_VAR_SERVICENOW_SECRET_ID }}" \
+            -var="log_group_name=${{ secrets.TF_VAR_LOG_GROUP_NAME }}" \
+            -out=tfplan
+        env:
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+
+      - name: Terraform Apply
+        if: ${{ github.event.inputs.dry_run != 'true' && github.ref == 'refs/heads/main' }}
+        working-directory: infra
+        run: terraform apply -auto-approve tfplan

@@ -1,0 +1,4 @@
+# aws-ec2-autoremediate Lambda runtime dependencies
+# boto3 is provided by the Lambda runtime; pin here for local dev / CI parity
+boto3>=1.34.0
+botocore>=1.34.0

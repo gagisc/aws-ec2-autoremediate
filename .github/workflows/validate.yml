@@ -1,0 +1,106 @@
+###############################################################################
+# CI — Validate (no secrets, no deployments)
+# Runs on every push and pull request.
+# Steps: tflint, terraform validate, Python unit tests
+###############################################################################
+
+name: CI Validate
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # tflint — Terraform linting
+  # ---------------------------------------------------------------------------
+  tflint:
+    name: tflint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup tflint
+        uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: v0.50.3
+
+      - name: Init tflint plugins
+        run: tflint --init
+        working-directory: infra
+
+      - name: Run tflint
+        run: tflint --recursive --format compact
+        working-directory: infra
+
+  # ---------------------------------------------------------------------------
+  # terraform validate — syntax + provider schema check (no AWS creds needed)
+  # ---------------------------------------------------------------------------
+  terraform-validate:
+    name: terraform validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.5"
+
+      - name: Terraform fmt check
+        run: terraform fmt -check -recursive
+        working-directory: infra
+
+      - name: Terraform init (no backend)
+        run: terraform init -backend=false
+        working-directory: infra
+
+      - name: Terraform validate
+        run: terraform validate
+        working-directory: infra
+
+  # ---------------------------------------------------------------------------
+  # Python unit tests
+  # ---------------------------------------------------------------------------
+  python-tests:
+    name: python unit tests
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r lambda/remediator/requirements.txt
+          pip install -r lambda/tests/requirements-dev.txt
+
+      - name: Run tests with coverage
+        run: |
+          pytest lambda/tests/ -v \
+            --cov=lambda/remediator \
+            --cov-report=term-missing \
+            --cov-fail-under=80
+
+      - name: Upload coverage report
+        if: matrix.python-version == '3.11'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: .coverage
+          retention-days: 7

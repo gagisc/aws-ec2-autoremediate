@@ -1,0 +1,27 @@
+###############################################################################
+# terraform.tfvars.example
+# Copy to terraform.tfvars and fill in real values.
+# NEVER commit terraform.tfvars — it is in .gitignore.
+###############################################################################
+
+aws_region   = "us-east-1"
+environment  = "dev"
+
+# The CloudWatch Log Group that receives EC2 / CloudTrail events
+log_group_name = "/aws/ec2/your-log-group"
+
+# Secrets Manager secret ID containing ServiceNow credentials
+# Create with: aws secretsmanager create-secret --name "dev/autoremediate/servicenow" ...
+servicenow_secret_id = "dev/autoremediate/servicenow"
+
+# Alarm settings
+alarm_threshold          = 1
+alarm_evaluation_periods = 1
+
+# Lambda settings
+lambda_timeout    = 60
+lambda_memory_size = 256
+dry_run           = true   # Set to false to enable live remediation
+
+# Log retention
+log_retention_days = 30

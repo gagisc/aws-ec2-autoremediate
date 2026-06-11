@@ -1,0 +1,9 @@
+{
+  "source": "aws.ec2",
+  "detail-type": "EC2 Instance State-change Notification",
+  "detail": {
+    "instance-id": "i-0abc123def456789a",
+    "state": "stopped"
+  },
+  "remediation_action": "reboot"
+}
