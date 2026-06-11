@@ -2,7 +2,16 @@
 # Module: cloudwatch-metric-filter
 # Creates a CloudWatch Metric Filter + Alarm for EC2 StatusCheckFailed events
 ###############################################################################
+terraform {
+  required_version = ">= 1.5.0"
 
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 5.0"
+    }
+  }
+}
 resource "aws_cloudwatch_log_metric_filter" "ec2_status_check" {
   name           = "${var.environment}-ec2-status-check-failed"
   pattern        = var.filter_pattern
