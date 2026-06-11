@@ -6,6 +6,17 @@
 ###############################################################################
 # SNS Topic — receives CloudWatch Alarm notifications
 ###############################################################################
+terraform {
+  required_version = ">= 1.5.0"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 5.0"
+    }
+  }
+}
+
 resource "aws_sns_topic" "remediation" {
   name              = "${var.environment}-ec2-remediation"
   kms_master_key_id = "alias/aws/sns"
